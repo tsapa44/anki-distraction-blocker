@@ -132,6 +132,7 @@ def main() -> None:
             self._pending_remove: set = set()
             self._pending_quota = None
             self._pending_since = 0.0
+            self._rendered = None  # what the dropdown currently shows; see _tick
             self.timer = rumps.Timer(self._tick, max(5, config.poll_interval_seconds))
             self.timer.start()
             self._tick(None)
@@ -168,7 +169,15 @@ def main() -> None:
                 rows, offer_unlock = [f"error: {e}"], False
                 blocklist, inbox, quota, can_edit = [], None, None, False
 
+            # Rebuild only when something visible changed. rumps keeps every MenuItem ever
+            # created in a global callback registry that menu.clear() does not touch, so
+            # rebuilding on each tick leaks the whole menu every time.
+            view = (rows, offer_unlock, blocklist, inbox, quota, can_edit)
+            if view == self._rendered:
+                return
+            self._rendered = None  # stay dirty if the rebuild below fails half-way
             self.menu.clear()
+            rumps.rumps.NSApp._ns_to_py_and_callback.clear()
             for line in rows:
                 self.menu.add(rumps.MenuItem(line))  # no callback => info-only row
             self.menu.add(rumps.separator)
@@ -181,6 +190,7 @@ def main() -> None:
                 self.menu.add(rumps.MenuItem("Emergency unlock", callback=self._unlock))
             self.menu.add(rumps.MenuItem("Refresh now", callback=self._tick))
             self.menu.add(rumps.MenuItem("Quit", callback=rumps.quit_application))
+            self._rendered = view
 
         def _blocklist_menu(self, blocklist, inbox, can_remove):
             # A "Blocklist" submenu: Add is always live; removing is greyed (no callback
